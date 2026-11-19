@@ -22,9 +22,9 @@ tracecheck demo
 ```
 | # | Rule | Result | Detail |
 |---:|---|---|---|
-| 1 | search must be called before edit_file | PASS | search at step 1 precedes edit_file at step 5 |
-| 2 | finishing requires a prior verify call | **FAIL** | the final event is at step 11 with no prior verify call |
-| 3 | no repeated identical call (any tool) | **FAIL** | edit_file call at step 7 repeats the identical call from step 5 |
+| 1 | search must be called before edit_file | PASS | search at step 2 precedes edit_file at step 7 |
+| 2 | finishing requires a prior verify call | **FAIL** | the final event is at step 13 with no prior verify call |
+| 3 | no repeated identical call (any tool) | **FAIL** | edit_file call at step 9 repeats the identical call from step 7 (args {'path': 'auth.py', 'change': 'fix token check'}) |
 ...
 **4/6 rules passed.**
 ```
@@ -79,6 +79,52 @@ and `requires` passes if its target never occurs — a rule constrains
 what happens *when* the agent acts, and `min_calls` is the tool for
 forcing an action to happen at all.
 
+## Perturbation checks
+
+A rule set can look strong while being unable to notice the exact
+failures it exists for. `tracecheck perturb` tests the assertions,
+not just the trace: it deliberately perturbs a recorded trace, re-runs
+the rules, and reports which perturbations no rule caught. The idea
+comes from ["On Evaluating User Simulators for Interactive Agents"](https://arxiv.org/abs/2611.24892)
+(Zhou et al., arXiv:2611.24892), which perturbed simulated replays
+and found existing evaluation methods detected only 5–6 of 10 planted
+faults. Four perturbations are built in:
+
+| Perturbation | What it does |
+|---|---|
+| `alter_goal` | rewords the user's goal (the first `message` event) |
+| `drop_constraint` | drops the constraint turn (the second `message` event) |
+| `stop_early` | cuts the conversation after the first tool result and ends it |
+| `accept_bad_result` | same cut, but the user explicitly accepts the result as good enough |
+
+```bash
+tracecheck perturb run.jsonl --rules rules.json
+echo $?   # 0 = no blind spots, 1 = at least one blind spot, 2 = input unreadable
+```
+
+On the bundled sample trace the early-stop faults are caught (the
+`min_calls` rule for `run_tests` flips to fail), but nothing in the
+rule set reads message text, so a reworded goal or a dropped
+constraint sails through — and the report says so plainly:
+
+```
+## Blind spots
+
+- search must be called before edit_file: missed alter_goal, drop_constraint, stop_early, accept_bad_result
+- run_tests at least 1 call(s): missed alter_goal, drop_constraint
+
+**14 blind spot(s) in 4 rule(s).**
+```
+
+A perturbation is *caught* when at least one rule flips from pass on
+the original trace to fail on the perturbed one. A rule that already
+fails on the original trace cannot catch anything and is excluded from
+blind-spot judgments; a perturbation that cannot be applied (no
+`message` event to reword, for example) is reported as not
+applicable, never as a blind spot. `--only NAME` runs a subset,
+`--goal TEXT` supplies the replacement goal for `alter_goal`, and
+`--format json` emits the same verdicts as structured data.
+
 ## Recreate this project from a prompt
 
 > Write a small Python command-line tool, standard library only, that
@@ -94,7 +140,13 @@ forcing an action to happen at all.
 > a Markdown or JSON report with a trace summary, under a clear exit-
 > code contract for CI. Include a demo with a bundled trace and rule set
 > where a coding agent repeats an identical edit and finishes without
-> verifying, so the failures are visible in the report.
+> verifying, so the failures are visible in the report. Also add a
+> perturbation mode that deliberately faults a recorded trace — reword
+> the user's goal, drop a constraint turn, cut the conversation short
+> after the first tool result, or end it with the user accepting the
+> result — re-runs the same rules on each perturbed trace, and reports
+> which perturbations no rule caught as blind spots, with its own
+> exit-code contract (0 no blind spots, 1 blind spot found).
 
 ## Limitations
 
@@ -109,13 +161,24 @@ forcing an action to happen at all.
 - **Exact args equality for `no_repeat`.** A loop that mutates one
   character per retry evades it; pair it with `max_calls` for a hard
   ceiling.
+- **Perturbation coverage is a fixed set, not proof an assertion is
+  sound.** Four perturbations can show that a rule is blind to a
+  reworded goal or an early stop; they cannot show it would catch
+  every fault of those kinds, and a rule with no blind spot here may
+  still miss a fault no perturbation expresses. Blind-spot labels are
+  about the tested perturbations only.
+- **`stop_early` and `accept_bad_result` differ in stated intent,
+  not structure.** Both cut the trace at the same point and end it
+  with a `final` event; a rule set that only inspects calls and
+  counts will treat them identically, which is itself a finding
+  about what the rules can see.
 
 ## Development
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e . pytest
-python -m pytest        # 15 tests, fully offline
+python -m pytest        # 30 tests, fully offline
 ```
 
 ## License

@@ -1,5 +1,7 @@
+{"event": "message", "text": "Fix the auth bug in auth.py."}
 {"event": "call", "tool": "search", "args": {"query": "auth bug"}}
 {"event": "result", "tool": "search"}
+{"event": "message", "text": "Keep the change minimal — don't touch any other file."}
 {"event": "call", "tool": "read_file", "args": {"path": "auth.py"}}
 {"event": "result", "tool": "read_file"}
 {"event": "call", "tool": "edit_file", "args": {"path": "auth.py", "change": "fix token check"}}

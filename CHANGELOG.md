@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0 — 2026-11-19
+
+- **Perturbation checks: test the assertions, not just the trace.**
+  New `tracecheck perturb` subcommand (and `perturb.py` module) that
+  deliberately faults a recorded trace — `alter_goal` (rewords the
+  first `message` event), `drop_constraint` (drops the second
+  `message` event), `stop_early` (cuts after the first tool result),
+  `accept_bad_result` (same cut, user accepts the result) — re-runs
+  the rules on each perturbed trace, and reports which perturbations
+  no rule caught as blind spots, in Markdown or JSON. A rule that
+  already fails on the original trace is excluded from blind-spot
+  judgments; a perturbation that cannot be applied is reported as not
+  applicable. Exit codes 0 / 1 / 2 for no blind spots / blind spot /
+  unreadable input; `--only` selects perturbations, `--goal` supplies
+  the replacement goal. The bundled sample trace gained a goal and a
+  constraint message so all four perturbations run on the demo data;
+  the demo check itself still shows 4/6 rules passed. Idea from "On
+  Evaluating User Simulators for Interactive Agents"
+  (arXiv:2611.24892), which found existing evaluation methods detect
+  only 5–6 of 10 planted faults. Honest residuals: four fixed
+  perturbations are not proof an assertion is sound, and `stop_early`
+  vs `accept_bad_result` differ in stated intent, not structure.
+
 ## 0.1.0 — 2026-10-31
 
 - **Initial release: deterministic assertions over agent traces.**

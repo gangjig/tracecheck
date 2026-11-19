@@ -1,9 +1,14 @@
-"""Command line interface: tracecheck {check, demo}.
+"""Command line interface: tracecheck {check, demo, perturb}.
 
 Exit codes for `check`: 0 = every rule passed, 1 = at least one rule
 failed (the trace misbehaved), 2 = the trace or rules could not even
 be read. CI can tell "the agent broke a rule" from "the harness is
 broken" without parsing the report.
+
+Exit codes for `perturb`: 0 = no blind spots (every applicable
+perturbation was caught by at least one rule), 1 = at least one blind
+spot (a rule passed on both the original and a perturbed trace),
+2 = the trace or rules could not even be read.
 """
 
 from __future__ import annotations
@@ -14,7 +19,13 @@ from importlib import resources
 from pathlib import Path
 from typing import Optional, Sequence
 
-from .report import render_json, render_markdown
+from .perturb import DEFAULT_NEW_GOAL, PERTURBATIONS, run_perturbation_checks
+from .report import (
+    render_json,
+    render_markdown,
+    render_perturbation_json,
+    render_perturbation_markdown,
+)
 from .rules import evaluate, load_rules
 from .trace import Trace, load_trace
 
@@ -64,6 +75,37 @@ def build_parser() -> argparse.ArgumentParser:
         "--format", choices=("md", "json"), default="md",
         help="output format (default: md)",
     )
+
+    p_perturb = sub.add_parser(
+        "perturb",
+        help="perturb a trace (altered goal, dropped constraint, early "
+        "stop, accepted bad result) and report which perturbations no "
+        "rule caught",
+    )
+    p_perturb.add_argument("trace", metavar="TRACE.jsonl")
+    p_perturb.add_argument("--rules", required=True, metavar="RULES.json")
+    p_perturb.add_argument(
+        "--format", choices=("md", "json"), default="md",
+        help="output format (default: md)",
+    )
+    p_perturb.add_argument(
+        "--output", metavar="FILE", help="write to FILE instead of stdout"
+    )
+    p_perturb.add_argument(
+        "--only",
+        metavar="NAME",
+        action="append",
+        choices=PERTURBATIONS,
+        help=f"run only this perturbation (repeatable; default: all "
+        f"{len(PERTURBATIONS)})",
+    )
+    p_perturb.add_argument(
+        "--goal",
+        metavar="TEXT",
+        default=DEFAULT_NEW_GOAL,
+        help="replacement goal for alter_goal "
+        f"(default: {DEFAULT_NEW_GOAL!r})",
+    )
     return parser
 
 
@@ -77,6 +119,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             results = evaluate(trace, rules)
             _print_or_write(_render(trace, results, args.format), None)
             return 0  # a demo of failures is still a successful demo
+
+        if args.command == "perturb":
+            trace = load_trace(args.trace)
+            rules = load_rules(args.rules)
+            report = run_perturbation_checks(
+                trace, rules, args.only, new_goal=args.goal
+            )
+            if args.format == "json":
+                text = render_perturbation_json(report)
+            else:
+                text = render_perturbation_markdown(report)
+            _print_or_write(text, args.output)
+            return 0 if report.ok else 1
 
         trace = load_trace(args.trace)
         rules = load_rules(args.rules)
