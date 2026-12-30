@@ -31,7 +31,8 @@ Rule types (all operate on `call` events unless noted):
   call's record is retained (no dropped record), recovery wording
   reports outcome unknown rather than asserting cancellation / no
   execution / no effect without evidence, and a side-effecting
-  action is not retried before a state check. Optional
+  action is not retried before a completed state check
+  about that action. Optional
   `side_effecting_tools` / `state_check_tools` lists replace the
   default tool-name verb classification with exact names. Unlike
   the other rules, every violation is reported, not just the first.

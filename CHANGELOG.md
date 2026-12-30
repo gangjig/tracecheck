@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.3.1 — 2026-12-30
+
+- **Interrupted handoff: clearing now requires a completed,
+  relevant state check.** Previously any state-check-verb call
+  cleared every pending interruption immediately, with no result:
+  `charge_card` interrupted, then `get_weather`, then "It was
+  cancelled." plus an identical retry passed clean, as did a
+  `check_charge_status` call whose result never arrived. Now a
+  state check resolves an interruption only when the check call is
+  made after the interruption, a `result` for that same check tool
+  arrives, and (under the default classification) the check tool
+  shares a meaningful object token with the interrupted tool
+  (`check_charge_status` / `list_charges` resolve `charge_card`;
+  `get_weather`, a bare `check_status`, and token-gamed names like
+  `check_chargex_status` do not). One result resolves one
+  interruption; a result for the wrong tool, a result with no
+  preceding check call, and a check started before the interruption
+  resolve nothing. An explicit `state_check_tools` list declares
+  relevance and waives the token requirement, but not the result
+  requirement, so one pre-existing test that encoded call-only
+  clearing was updated. Also completed the side-effecting verb
+  table (`process_payment`, `make_payment`, `run_command`,
+  `apply_patch`, `checkout`, `modify_file`, `authorize_payment`,
+  `capture_payment`, and more now flag retry-before-check),
+  classified compound and mutator-first names as actions
+  (`get_and_delete`, `check_and_charge`, `get_or_create`,
+  `search_replace`, `confirm_payment`, `set_status`,
+  `update_charge_status`), split claim clauses on contrast
+  conjunctions, colons, and dashes so "it may be unclear but it was
+  cancelled" and "although it may be unclear it was cancelled" flag
+  while honest "outcome unknown" wording still passes, and stopped
+  trivial `evidence` text ("trust me") from backing a claim
+  (substantive evidence on the `interrupted` event now also
+  resolves a later retry; evidence on a message backs that claim
+  only). 161 tests. Honest residuals: results, completed checks,
+  explicit lists, and substantive-looking evidence are trusted
+  harness assertions that cannot be authenticated from the trace;
+  check args are not matched to the interrupted call; synonym
+  check names need an explicit list; a retry under another tool
+  name or with mutated args is not recognized.
+
 ## 0.3.0 — 2026-12-30
 
 - **Interrupted tool calls: honest handoff assertions.** New

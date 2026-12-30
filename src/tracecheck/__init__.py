@@ -25,7 +25,7 @@ from .report import (
 from .rules import Result, Rule, evaluate, load_rules
 from .trace import Event, Trace, load_trace, trace_from_dicts
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "Event",
