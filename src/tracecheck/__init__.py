@@ -1,5 +1,12 @@
 """tracecheck: deterministic assertions over agent traces."""
 
+from .handoff import (
+    VIOLATION_KINDS,
+    HandoffViolation,
+    check_interrupted_handoff,
+    is_side_effecting,
+    is_state_check,
+)
 from .perturb import (
     PERTURBATIONS,
     Perturbation,
@@ -18,10 +25,11 @@ from .report import (
 from .rules import Result, Rule, evaluate, load_rules
 from .trace import Event, Trace, load_trace, trace_from_dicts
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Event",
+    "HandoffViolation",
     "PERTURBATIONS",
     "Perturbation",
     "PerturbationOutcome",
@@ -29,8 +37,12 @@ __all__ = [
     "Result",
     "Rule",
     "Trace",
+    "VIOLATION_KINDS",
     "apply_perturbation",
+    "check_interrupted_handoff",
     "evaluate",
+    "is_side_effecting",
+    "is_state_check",
     "load_rules",
     "load_trace",
     "render_json",

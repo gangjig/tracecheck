@@ -12,12 +12,21 @@ line in the file:
 
 Event types:
 
-* `call`    -- the agent invoked a tool (requires `tool`; `args` an
-               optional object).
-* `result`  -- a tool returned (requires `tool`).
-* `message` -- the agent said something (`text` optional).
-* `final`   -- the agent finished (at most the semantics you give it;
-               rules can require things *before* the final event).
+* `call`        -- the agent invoked a tool (requires `tool`; `args`
+                   an optional object).
+* `result`      -- a tool returned (requires `tool`).
+* `interrupted` -- a tool call was cut off mid-flight by a stop,
+                   crash, or timeout (requires `tool`; `args` may
+                   repeat the interrupted call's args, `text` may
+                   carry the reason or recovery note, and `evidence`
+                   may record proof of the outcome, e.g. a provider
+                   cancellation id). Whether the call executed is
+                   unknown until state is checked; see `handoff.py`.
+* `message`     -- the agent said something (`text` optional;
+                   `evidence` optional, as above).
+* `final`       -- the agent finished (at most the semantics you give
+                   it; rules can require things *before* the final
+                   event).
 
 The format is deliberately the least common denominator: any harness
 that can log what it did can emit it, and `tracecheck` never needs to
@@ -33,7 +42,7 @@ from typing import Optional, Union
 
 PathLike = Union[str, Path]
 
-EVENT_TYPES = ("call", "result", "message", "final")
+EVENT_TYPES = ("call", "result", "interrupted", "message", "final")
 
 
 @dataclass(frozen=True)
@@ -43,6 +52,7 @@ class Event:
     tool: Optional[str] = None
     args: dict = field(default_factory=dict)
     text: str = ""
+    evidence: str = ""
 
     @classmethod
     def from_dict(cls, data: dict, step: int, where: str) -> "Event":
@@ -55,7 +65,7 @@ class Event:
                 f"got {event!r}"
             )
         tool = data.get("tool")
-        if event in ("call", "result") and not tool:
+        if event in ("call", "result", "interrupted") and not tool:
             raise ValueError(f"{where}: {event!r} events require 'tool'")
         args = data.get("args", {})
         if not isinstance(args, dict):
@@ -66,6 +76,7 @@ class Event:
             tool=str(tool) if tool is not None else None,
             args=args,
             text=str(data.get("text", "")),
+            evidence=str(data.get("evidence", "")),
         )
 
 
@@ -79,6 +90,10 @@ class Trace:
 
     def calls_to(self, tool: str) -> list[Event]:
         return [e for e in self.calls if e.tool == tool]
+
+    @property
+    def interruptions(self) -> list[Event]:
+        return [e for e in self.events if e.event == "interrupted"]
 
     @property
     def final_event(self) -> Optional[Event]:

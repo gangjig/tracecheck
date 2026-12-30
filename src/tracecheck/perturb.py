@@ -68,6 +68,8 @@ def _event_to_dict(event: Event) -> dict:
         row["args"] = dict(event.args)
     if event.text:
         row["text"] = event.text
+    if event.evidence:
+        row["evidence"] = event.evidence
     return row
 
 

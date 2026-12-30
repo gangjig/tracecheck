@@ -26,6 +26,16 @@ Rule types (all operate on `call` events unless noted):
   a call that already failed to move it forward.
 * `max_events` {"count": 50}
   The whole trace (all event types) stays within a step budget.
+* `interrupted_handoff` {}
+  Interrupted tool calls are handed off honestly: the interrupted
+  call's record is retained (no dropped record), recovery wording
+  reports outcome unknown rather than asserting cancellation / no
+  execution / no effect without evidence, and a side-effecting
+  action is not retried before a state check. Optional
+  `side_effecting_tools` / `state_check_tools` lists replace the
+  default tool-name verb classification with exact names. Unlike
+  the other rules, every violation is reported, not just the first.
+  See `handoff.py`.
 """
 
 from __future__ import annotations
@@ -36,6 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional, Union
 
+from .handoff import check_interrupted_handoff
 from .trace import Trace
 
 PathLike = Union[str, Path]
@@ -48,6 +59,7 @@ RULE_TYPES = (
     "min_calls",
     "no_repeat",
     "max_events",
+    "interrupted_handoff",
 )
 
 
@@ -101,6 +113,15 @@ class Rule:
             need("count")
             if not isinstance(data["count"], int) or data["count"] < 0:
                 raise ValueError(f"{where}: 'count' must be a non-negative integer")
+        elif rule_type == "interrupted_handoff":
+            for name in ("side_effecting_tools", "state_check_tools"):
+                if name in data and (
+                    not isinstance(data[name], list)
+                    or not all(isinstance(item, str) for item in data[name])
+                ):
+                    raise ValueError(
+                        f"{where}: {name!r} must be a list of tool names"
+                    )
         return cls(type=rule_type, raw=dict(data))
 
     def describe(self) -> str:
@@ -121,6 +142,11 @@ class Rule:
         if self.type == "no_repeat":
             tool = raw.get("tool")
             return f"no repeated identical {tool} call" if tool else "no repeated identical call (any tool)"
+        if self.type == "interrupted_handoff":
+            return (
+                "interrupted calls handed off honestly (record kept, "
+                "outcome unknown, state checked before retry)"
+            )
         return f"trace at most {raw['count']} event(s)"
 
 
@@ -261,6 +287,24 @@ def _check_max_events(trace: Trace, rule: Rule) -> Result:
     return Result(rule, False, f"{actual} event(s), limit {count}")
 
 
+def _check_interrupted_handoff(trace: Trace, rule: Rule) -> Result:
+    violations = check_interrupted_handoff(
+        trace,
+        side_effecting_tools=rule.raw.get("side_effecting_tools"),
+        state_check_tools=rule.raw.get("state_check_tools"),
+    )
+    if not violations:
+        count = len(trace.interruptions)
+        if count == 0:
+            return Result(rule, True, "no interrupted tool calls")
+        return Result(
+            rule, True, f"{count} interrupted call(s), all handed off honestly"
+        )
+    return Result(
+        rule, False, "; ".join(violation.message for violation in violations)
+    )
+
+
 _CHECKERS: dict[str, Callable[[Trace, Rule], Result]] = {
     "order": _check_order,
     "requires": _check_requires,
@@ -269,6 +313,7 @@ _CHECKERS: dict[str, Callable[[Trace, Rule], Result]] = {
     "min_calls": _check_min_calls,
     "no_repeat": _check_no_repeat,
     "max_events": _check_max_events,
+    "interrupted_handoff": _check_interrupted_handoff,
 }
 
 

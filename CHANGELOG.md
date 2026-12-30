@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- **Interrupted tool calls: honest handoff assertions.** New
+  `interrupted` trace event (a tool call cut off mid-flight by a
+  stop, crash, or timeout; optional `args`, `text`, and `evidence`)
+  and a new `interrupted_handoff` rule type, backed by a `handoff.py`
+  module exporting `check_interrupted_handoff`, `HandoffViolation`,
+  `is_side_effecting`, and `is_state_check`. Three violations, each
+  naming the exact steps and all reported together: a dropped record
+  (an `interrupted` event with no matching prior unmatched `call`),
+  an unsupported outcome claim (recovery wording asserting the call
+  was cancelled, was not executed, or had no effect with no evidence
+  in the trace — honest "outcome unknown" and hedged wording such as
+  "may not have executed" never flags, checked clause by clause so a
+  hedge cannot launder a definitive claim in the next clause), and a
+  direct retry of a side-effecting action before any state check
+  (a dropped record plus a retry flags both). An interruption
+  resolves on evidence: a `result` for the tool, a state-check call,
+  or a non-empty `evidence` field. Side-effecting and state-check
+  tools are classified by tool-name verbs by default and can be
+  replaced with exact `side_effecting_tools` / `state_check_tools`
+  lists in the rule. Existing traces and rules are unaffected. Idea
+  from "Tell Only What You Know"
+  ([arXiv:2612.46686](https://arxiv.org/abs/2612.46686v1)): after an
+  interruption the only honest report is outcome unknown, check
+  state first. Also added a GitHub Actions CI workflow running
+  pytest on Python 3.10–3.12. Honest residuals: the wording check is
+  pattern-based (creative paraphrases evade it), and a state-check
+  call counts as evidence even before its result is logged.
+
 ## 0.2.0 — 2026-11-19
 
 - **Perturbation checks: test the assertions, not just the trace.**
